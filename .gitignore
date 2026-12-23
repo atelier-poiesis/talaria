@@ -1,0 +1,7 @@
+target/
+target-*/
+bin/
+private/
+*.exe
+*.pdb
+*.log

@@ -1,0 +1,7 @@
+[build]
+target-dir = "target"
+
+[target.x86_64-pc-windows-gnullvm]
+linker = "rust-lld"
+# icon, manifest and version info, written by scripts/make-res.js
+rustflags = ["-Clink-arg=assets/talaria.res.o"]

@@ -1,0 +1,21 @@
+/*
+  Talaria hint look. Embedded in the exe and copied to %APPDATA%\Talaria\hints.css on first start; edit that
+  copy and save: the next activation (and an open overlay) reloads it. Delete it to get this default back.
+  Selectors: .h  .h.right (Shift held)  .h.double (Ctrl held)  .h b (typed part)  .overlay (dim layer),
+  .grid (fill and lines of the 3x3 grid)  .grid .h (its letters: .h plus these rules)  .grid .h.right  .grid .h.double.
+  Only differences from the initial values are listed here. Full property list: README.
+*/
+.h {
+  padding: 2px 5px;
+  border-radius: 4px;
+  font: 700 12px/1.25 Consolas, "Segoe UI", monospace;
+  text-transform: uppercase;
+  background: rgba(128, 128, 128, 0.5);
+  color: #ff2d20;
+  transform: translate(6px, -7px);
+}
+.h.right  { color: #2f6bff; }   /* Shift: right click */
+.h.double { color: #12a43a; }   /* Ctrl: double click */
+.h b      { opacity: 0.45; }
+.grid     { background: rgba(0, 0, 0, 0.12); border: 1px solid rgba(255, 45, 32, 0.6); }
+.grid .h  { font-size: 48px; }

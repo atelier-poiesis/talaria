@@ -1,0 +1,30 @@
+[package]
+name = "talaria"
+version = "2.0.0"
+edition = "2021"
+authors = ["Talaria Project Contributors"]
+license = "MIT"
+publish = false
+
+[lib]
+name = "talaria_core"
+path = "core/lib.rs"
+
+[[bin]]
+name = "talaria"
+path = "app/main.rs"
+
+[profile.dev]
+panic = "abort"
+debug = 0
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_only)"] }
