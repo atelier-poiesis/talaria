@@ -63,6 +63,7 @@ unsafe extern "system" {
     fn LoadImageW(instance: HANDLE, name: *const u16, kind: u32, w: i32, h: i32, flags: u32) -> HANDLE;
     fn LoadIconW(instance: HANDLE, name: *const u16) -> HANDLE;
     safe fn DestroyIcon(h: HANDLE) -> BOOL;
+    safe fn DrawIconEx(dc: HANDLE, x: i32, y: i32, icon: HANDLE, w: i32, h: i32, step: u32, brush: HANDLE, flags: u32) -> BOOL;
     safe fn GetSystemMetrics(i: i32) -> i32;
     safe fn PostMessageW(h: HWND, msg: u32, w: usize, l: isize) -> BOOL;
 }
@@ -191,26 +192,34 @@ impl Drop for ForegroundHook {
     }
 }
 
-/// The app icon at the small-icon size (icon group 1 of the exe), or the shared system default.
+/// The app icon (icon group 1 of the exe).
 pub struct Icon {
     pub h: HANDLE,
     owned: bool,
 }
 
 impl Icon {
-    pub fn small() -> Icon {
+    /// The app icon as a square of `side` pixels.
+    pub fn logo(side: i32) -> Option<Icon> {
+        Icon::load(side, side)
+    }
+
+    fn load(w: i32, h: i32) -> Option<Icon> {
         const IMAGE_ICON: u32 = 1;
+        // SAFETY: a resource id passed as a MAKEINTRESOURCE pointer, which is never dereferenced.
+        let h = unsafe { LoadImageW(instance(), core::ptr::without_provenance(1), IMAGE_ICON, w, h, 0) };
+        (h != 0).then_some(Icon { h, owned: true })
+    }
+
+    /// At the small-icon size, or the shared system default.
+    pub fn small() -> Icon {
         const SM_CXSMICON: i32 = 49;
         const SM_CYSMICON: i32 = 50;
         const IDI_APPLICATION: usize = 32512;
-        // SAFETY: resource ids passed as MAKEINTRESOURCE pointers, which are never dereferenced.
-        unsafe {
-            let h = LoadImageW(instance(), core::ptr::without_provenance(1), IMAGE_ICON, metric(SM_CXSMICON), metric(SM_CYSMICON), 0);
-            if h != 0 {
-                return Icon { h, owned: true };
-            }
-            Icon { h: LoadIconW(0, core::ptr::without_provenance(IDI_APPLICATION)), owned: false }
-        }
+        Icon::load(metric(SM_CXSMICON), metric(SM_CYSMICON)).unwrap_or_else(|| {
+            // SAFETY: a predefined icon id, which is never dereferenced.
+            Icon { h: unsafe { LoadIconW(0, core::ptr::without_provenance(IDI_APPLICATION)) }, owned: false }
+        })
     }
 }
 
@@ -287,6 +296,11 @@ impl Canvas {
         GdiFlush();
         // SAFETY: the DIB section owns w*h zero-initialised 32-bit pixels until Drop, and GDI has finished drawing into them.
         unsafe { core::slice::from_raw_parts_mut(self.bits.as_ptr(), self.w * self.h) }
+    }
+    /// Draws the icon over the whole canvas; on an empty one the result is premultiplied.
+    pub fn draw_icon(&mut self, icon: &Icon) -> bool {
+        const DI_NORMAL: u32 = 3;
+        DrawIconEx(self.dc, 0, 0, icon.h, self.w as i32, self.h as i32, 0, 0, DI_NORMAL) != 0
     }
     /// Runs `f` with a font selected into the DC.
     pub fn with_font<R>(&mut self, font: &GdiObject, f: impl FnOnce(HANDLE) -> R) -> R {

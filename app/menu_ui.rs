@@ -4,6 +4,7 @@
 use crate::ffi::*;
 use crate::overlay;
 use crate::store;
+use crate::win;
 use crate::win_ui::{last_error, post, Canvas, Window};
 use core::ffi::c_void;
 use core::ptr::null;
@@ -53,14 +54,6 @@ struct MSG {
     private: u32,
 }
 
-#[repr(C)]
-struct MONITORINFO {
-    size: u32,
-    monitor: RECT,
-    work: RECT,
-    flags: u32,
-}
-
 type TimerProc = Option<unsafe extern "system" fn(HWND, u32, usize, u32)>;
 
 #[link(name = "user32", kind = "raw-dylib")]
@@ -70,8 +63,6 @@ unsafe extern "system" {
     fn TranslateMessage(m: *const MSG) -> BOOL;
     fn DispatchMessageW(m: *const MSG) -> isize;
     safe fn PostQuitMessage(code: i32);
-    safe fn MonitorFromPoint(at: POINT, flags: u32) -> HANDLE;
-    fn GetMonitorInfoW(monitor: HANDLE, info: *mut MONITORINFO) -> BOOL;
     safe fn ShowWindow(h: HWND, cmd: i32) -> BOOL;
     safe fn SetForegroundWindow(h: HWND) -> BOOL;
     safe fn GetForegroundWindow() -> HWND;
@@ -82,11 +73,6 @@ unsafe extern "system" {
     fn GetCursorPos(at: *mut POINT) -> BOOL;
     fn LoadCursorW(instance: HANDLE, name: *const u16) -> HANDLE;
     safe fn SetCursor(cursor: HANDLE) -> HANDLE;
-}
-
-#[link(name = "shcore", kind = "raw-dylib")]
-unsafe extern "system" {
-    fn GetDpiForMonitor(monitor: HANDLE, kind: u32, x: *mut u32, y: *mut u32) -> HRESULT;
 }
 
 // ---- contents and picture ----
@@ -207,23 +193,11 @@ impl Popup {
         const TOPMOST: u32 = 8;
         const TOOLWINDOW: u32 = 0x80;
         const LAYERED: u32 = 0x8_0000;
-        const MONITOR_DEFAULTTONEAREST: u32 = 2;
-        let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO { size: size_of::<MONITORINFO>() as u32, monitor: RECT::default(), work: RECT::default(), flags: 0 };
-        let (mut dpi, mut dpi_y) = (96, 96);
-        // SAFETY: the out-pointers refer to locals; info carries its size.
-        unsafe {
-            if GetMonitorInfoW(monitor, &mut info) == 0 {
-                return None;
-            }
-            if GetDpiForMonitor(monitor, 0, &mut dpi, &mut dpi_y) < 0 {
-                dpi = 96;
-            }
-        }
+        let (work, dpi) = win::work_area(POINT { x, y })?;
         let picture = Picture::new(entries, dpi)?;
-        let (l, w) = (&picture.layout, info.work);
+        let l = &picture.layout;
         let panel = Size { w: l.panel.r - l.panel.l, h: l.panel.b - l.panel.t };
-        let (px, py) = menu::place_menu(x, y, panel, Rect { l: w.left, t: w.top, r: w.right, b: w.bottom });
+        let (px, py) = menu::place_menu(x, y, panel, work);
         let (left, top) = (px - l.panel.l, py - l.panel.t);
         let at = Rect { l: left, t: top, r: left + l.size.w, b: top + l.size.h };
         let win = Window::create("TalariaMenu", menu_proc, TOPMOST | TOOLWINDOW | LAYERED)?;

@@ -3,6 +3,7 @@
 use crate::ffi::*;
 use crate::menu_ui;
 use crate::session::{scripted_key, Shell, WM_FOREGROUND, WM_KEY, WM_USER_INPUT, WM_WORKER};
+use crate::splash::Splash;
 use crate::store::{self, error, info};
 use crate::win;
 use crate::win_ui::{last_error, post, Handle, Icon, Window};
@@ -418,6 +419,7 @@ struct App {
     style: StyleFile,
     /// Retry of the tray icon while Explorer is still starting: (when, attempts left).
     tray_retry: Option<(Instant, u32)>,
+    splash: Option<Splash>,
     paused: bool,
     blocked_shown: bool,
     elevated_shown: bool,
@@ -450,6 +452,7 @@ impl App {
             tray: TrayIcon { hwnd, icon: Icon::small(), tip: String::new() },
             style: StyleFile::new(),
             tray_retry: None,
+            splash: None,
             paused: false,
             blocked_shown: false,
             elevated_shown: false,
@@ -476,6 +479,7 @@ impl App {
         self.shell.prewarm();
         let alphabet = String::from_utf8_lossy(&self.shell.config().alphabet).into_owned();
         info(&format!("started, hotkey={} grid_hotkey={} alphabet={alphabet}", self.hotkey_text(), self.grid_hotkey_text()));
+        self.splash = Splash::show(); // last: everything works by now
     }
 
     fn run(&mut self) {
@@ -486,7 +490,8 @@ impl App {
             }
             self.shell.tick();
             self.tick();
-            let deadline = [self.shell.deadline(), self.style.due, self.tray_retry.map(|r| r.0)].into_iter().flatten().min();
+            let deadline = [self.shell.deadline(), self.style.due, self.tray_retry.map(|r| r.0), self.splash.as_ref().map(|s| s.due)];
+            let deadline = deadline.into_iter().flatten().min();
             if !self.quit && inbox_is_empty() && wait(self.style.watch.as_ref(), deadline) {
                 self.style.on_folder_change();
             }
@@ -511,6 +516,7 @@ impl App {
         if let Some((_, tries)) = self.tray_retry.filter(|r| r.0 <= Instant::now()) {
             self.add_tray_icon(tries);
         }
+        self.splash.take_if(|s| !s.tick());
         self.warn_elevated();
         if std::mem::take(&mut self.shell.click_blocked) && !self.blocked_shown {
             self.blocked_shown = true;
@@ -586,6 +592,7 @@ impl App {
     fn menu(&mut self, x: i16, y: i16) {
         // The menu runs a modal loop that does not serve sessions: a keyboard hook left installed would lock the keyboard.
         self.shell.pause();
+        self.splash = None; // it could not fade meanwhile
         let (persistent, restore_cursor) = (self.shell.config().persistent, self.shell.config().restore_cursor);
         let items = menu_ui::items(self.paused, store::startup_enabled(), persistent, restore_cursor, &self.hotkey_text());
         let h = self.window.hwnd();

@@ -9,6 +9,7 @@ Why Talaria behaves the way it does. [ARCHITECTURE.md](ARCHITECTURE.md) describe
   the target.
 - **Asleep by default.** One thread, no timers and no polling while idle. The bitmap exists only while something is shown. `hints.css` is
   watched through a change notification that the main loop waits on.
+- **The logo confirms the start.** It fades out within 1.5 s, because the tray icon is easily missed and Windows can suppress balloons.
 - **Normal user rights.** Windows drops simulated clicks on windows of programs with higher rights, and `SendInput` reports success all the
   same. Talaria compares the integrity levels itself, says so in a balloon once per run, and never elevates itself.
 

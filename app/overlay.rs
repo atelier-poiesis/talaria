@@ -326,7 +326,8 @@ pub struct Overlay {
     scene: Option<Scene>,
 }
 
-unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, w: usize, l: isize) -> isize {
+/// For windows that only show a bitmap.
+pub unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, w: usize, l: isize) -> isize {
     const WM_DPICHANGED: u32 = 0x2E0;
     if msg == WM_DPICHANGED {
         return 0; // size and place are always given in device pixels
@@ -424,11 +425,16 @@ impl Overlay {
 
 /// Hands the bitmap to the window manager; `dirty` = the changed part in bitmap coordinates, None = all of it.
 pub fn update(win: &Window, canvas: &Canvas, at: Rect, dirty: Option<Rect>) -> bool {
+    update_faded(win, canvas, at, dirty, 255)
+}
+
+/// The same with an opacity for the whole window, on top of the bitmap's own.
+pub fn update_faded(win: &Window, canvas: &Canvas, at: Rect, dirty: Option<Rect>, alpha: u8) -> bool {
     const ULW_ALPHA: u32 = 2;
     let dst = POINT { x: at.l, y: at.t };
     let dims = SIZE { cx: canvas.w() as i32, cy: canvas.h() as i32 };
     let src = POINT::default();
-    let blend: [u8; 4] = [0, 0, 255, 1]; // AC_SRC_OVER, whole-window alpha 255, AC_SRC_ALPHA
+    let blend: [u8; 4] = [0, 0, alpha, 1]; // AC_SRC_OVER, whole-window alpha, AC_SRC_ALPHA
     let dirty = dirty.map(|r| RECT { left: r.l, top: r.t, right: r.r, bottom: r.b });
     let info = UPDATELAYEREDWINDOWINFO {
         size: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,

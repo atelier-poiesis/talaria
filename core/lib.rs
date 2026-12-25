@@ -24,5 +24,6 @@ pub mod menu_paint;
 pub mod panes;
 pub mod place;
 pub mod raster;
+pub mod splash;
 pub mod style;
 pub mod view;

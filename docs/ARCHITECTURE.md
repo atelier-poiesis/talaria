@@ -29,6 +29,7 @@ accept any input and guard inside. Private helpers may have `requires`.
 | panes | at most MAX_TARGETS rects; every rect non-empty and inside the picture |
 | menu | only selectable rows are selected, chosen or hit; rows lie in the panel in order; the panel is placed inside the work area when it fits |
 | menu_paint | canvas length unchanged; the result is premultiplied |
+| splash | the logo is a non-empty square inside the work area; fully visible at first, gone at the end |
 | raster, view | writes only inside the canvas; canvas length unchanged; result premultiplied (each colour channel <= alpha) if the canvas passed in is; `layout` returns one box per rect |
 
 ## Writing provable code (tested on this toolchain)

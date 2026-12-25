@@ -28,7 +28,8 @@ Put the exe in a folder where it can stay, because **Start with Windows** rememb
 
 ## First use
 
-1. Start `talaria.exe`. An icon appears in the tray, and a balloon names the two hotkeys.
+1. Start `talaria.exe`. The logo appears briefly in the middle of the screen and fades out, an icon appears in the tray, and a balloon
+   names the two hotkeys.
 2. Bring a window to the front, for example a folder, and press **Alt+`** (the backtick key, left of 1). Type one of the labels.
 3. Press **Alt+Shift+`** for the grid. Press a few of the letters shown, then Enter.
 4. Esc closes hints and grid without a click.

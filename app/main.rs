@@ -12,6 +12,7 @@ mod panels;
 mod png;
 mod render_cli;
 mod session;
+mod splash;
 mod store;
 mod tray;
 mod uia;

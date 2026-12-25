@@ -46,6 +46,7 @@ unsafe extern "system" {
     safe fn IsIconic(h: HWND) -> BOOL;
     safe fn IsWindow(h: HWND) -> BOOL;
     safe fn IsWindowVisible(h: HWND) -> BOOL;
+    safe fn MonitorFromPoint(at: POINT, flags: u32) -> HANDLE;
     safe fn MonitorFromWindow(h: HWND, flags: u32) -> HANDLE;
     fn SendMessageTimeoutW(h: HWND, msg: u32, w: usize, l: isize, flags: u32, timeout_ms: u32, result: *mut usize) -> isize;
     safe fn SetProcessDpiAwarenessContext(context: isize) -> BOOL;
@@ -214,6 +215,24 @@ fn monitor_info(monitor: HANDLE) -> Option<MonitorInfo> {
     (unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then_some(info)
 }
 
+fn monitor_dpi(monitor: HANDLE) -> u32 {
+    const MDT_EFFECTIVE_DPI: u32 = 0;
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: both values are valid to write to; an invalid monitor makes the call fail.
+    let known = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) } >= 0 && x > 0;
+    if known {
+        x
+    } else {
+        96
+    }
+}
+
+/// Work area and DPI of the monitor at (or nearest to) a point.
+pub fn work_area(at: POINT) -> Option<(Rect, u32)> {
+    let monitor = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
+    Some((to_rect(monitor_info(monitor)?.work), monitor_dpi(monitor)))
+}
+
 /// Every monitor's whole area (taskbar included) and DPI, from left to right.
 pub fn monitors() -> Vec<(Rect, u32)> {
     unsafe extern "system" fn add(monitor: HANDLE, _: HANDLE, _: *const RECT, l: isize) -> BOOL {
@@ -221,16 +240,10 @@ pub fn monitors() -> Vec<(Rect, u32)> {
         unsafe { (*(l as *mut Vec<HANDLE>)).push(monitor) };
         1
     }
-    const MDT_EFFECTIVE_DPI: u32 = 0;
     let mut found: Vec<HANDLE> = Vec::new();
     // SAFETY: the callback only runs during this call, while `found` is alive; no clip rectangle is passed.
     unsafe { EnumDisplayMonitors(0, std::ptr::null(), add, &raw mut found as isize) };
-    let describe = |monitor: HANDLE| {
-        let (mut x, mut y) = (0, 0);
-        // SAFETY: both values are valid to write to; an invalid monitor makes the call fail.
-        let known = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) } >= 0 && x > 0;
-        Some((to_rect(monitor_info(monitor)?.monitor), if known { x } else { 96 }))
-    };
+    let describe = |monitor: HANDLE| Some((to_rect(monitor_info(monitor)?.monitor), monitor_dpi(monitor)));
     let mut all: Vec<(Rect, u32)> = found.into_iter().filter_map(describe).collect();
     all.sort_by_key(|(r, _)| (r.l, r.t));
     all
