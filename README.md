@@ -1,6 +1,8 @@
 # Talaria
 
-Keyboard control of the mouse for Windows, in two modes:
+*Anywhere in an instant.*
+
+A missing piece for full Windows control using only the keyboard. It has two modes:
 
 - **Hints:** press a hotkey and every clickable control of the active window gets a short label. Type the label to click the control. The
   idea is known from browser extensions such as Vimium.
@@ -13,6 +15,16 @@ makes the decisions and draws the labels is [formally verified](#architecture).
 ![The grid on an empty 1920x1080 monitor](docs/images/grid.png)
 
 *The grid on an empty test background, half light and half dark.*
+
+## Why
+
+From the first personal computers on, everything could be done from the keyboard: menus had underlined letters, dialogs had Tab order,
+and shortcuts were learned once and used for life. Many newer apps forgot this. They are built for the mouse and the touchscreen, and the
+keyboard reaches only part of them. Talaria brings the old promise back to every window, without waiting for each app to keep it.
+
+Voice and AI agents are said to make the keyboard obsolete. But a command spoken aloud takes seconds and can be misheard; two keystrokes
+take a fraction of one and cannot be. On the threshold of the singularity, that small margin, repeated thousands of times a day, is what
+separates the good from the best.
 
 ## Requirements
 
