@@ -33,8 +33,9 @@ separates the good from the best.
 
 ## Get it
 
-[Build it from source](#build); this takes one command once the Rust toolchain is installed. The result is a single file, `talaria.exe`.
-Releases, when published, carry a `SHA256SUMS.txt` to check the download against, see [Safety](#safety).
+**[Download `talaria.exe` 2.1.0](https://github.com/atelier-poiesis/talaria/releases/download/v2.1.0/talaria.exe)** from the
+[2.1.0 release](https://github.com/atelier-poiesis/talaria/releases/tag/v2.1.0); its `SHA256SUMS.txt` lets you check the download, see
+[Safety](#safety). Or [build it from source](#build): one command once the Rust toolchain is installed.
 
 Put the exe in a folder where it can stay, because **Start with Windows** remembers its location.
 
@@ -278,7 +279,7 @@ What Talaria does to your system:
   nothing else to the registry.
 - **Network.** It contains no code that uses the network.
 
-`talaria.exe` is not code-signed, so SmartScreen or antivirus software may warn about it. Releases, when published, carry
+`talaria.exe` is not code-signed, so SmartScreen or antivirus software may warn about it. Each release carries
 `SHA256SUMS.txt`; compare its entry with the output of
 
 ```
