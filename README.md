@@ -29,7 +29,9 @@ separates the good from the best.
 ## Requirements
 
 - Windows 10, 64-bit (x64). Other versions are untested.
-- No installation, no runtime and no administrator rights.
+- No installation and no runtime. It runs without administrator rights, but then it cannot control windows of programs that run as
+  administrator, such as some taskbar replacements. To control those, start Talaria as administrator too (see
+  [Limitations](#limitations)).
 
 ## Get it
 
