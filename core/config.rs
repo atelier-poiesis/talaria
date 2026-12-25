@@ -669,7 +669,9 @@ max_hints=600\r\n\
 persistent=0\r\n\
 ; restore_cursor: 1 = after a click the mouse cursor goes back to where it was; also a tray menu toggle\r\n\
 restore_cursor=1\r\n\
-; exclude: programs that Talaria leaves alone (neither hints nor grid nor clicks), e.g. game.exe, other.exe\r\n\
+; exclude: programs that Talaria leaves alone (neither hints nor grid nor clicks), all on one line, separated by commas\r\n\
+;   e.g. exclude=game.exe, obs64, ApplicationFrameHost   (names from the 2nd column of talaria --list)\r\n\
+;   spaces, upper/lower case and .exe do not matter; only the last exclude line counts\r\n\
 exclude=\r\n\
 ; debug: 1 = the log also names programs, window classes and the controls that were clicked\r\n\
 debug=0\r\n",

@@ -510,6 +510,17 @@ impl Shell {
         self.repaint = true;
     }
 
+    /// New settings: closes whatever is open; the next activation uses them.
+    pub fn set_config(&mut self, cfg: Config) {
+        self.pause();
+        self.chain.set_enabled(cfg.persistent);
+        if cfg.alphabet != self.cfg.alphabet {
+            self.glyphs = GlyphCache::default();
+            self.css_version = self.css_version.wrapping_add(1); // glyphs still on their way from the warm-up are for the old alphabet
+        }
+        self.cfg = cfg;
+    }
+
     pub fn set_persistent(&mut self, on: bool) {
         self.cfg.persistent = on;
         self.chain.set_enabled(on);

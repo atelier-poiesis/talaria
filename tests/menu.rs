@@ -130,7 +130,7 @@ fn placement() {
 
 #[test]
 fn icons() {
-    let icons = [Icon::Pause, Icon::Play, Icon::Check, Icon::Config, Icon::Style, Icon::Exit];
+    let icons = [Icon::Pause, Icon::Play, Icon::Check, Icon::Config, Icon::Style, Icon::Reload, Icon::Exit];
     let masks: Vec<Vec<u8>> = icons.iter().map(|&i| menu_paint::icon_mask(i, 16)).collect();
     for (i, m) in masks.iter().enumerate() {
         assert_eq!(m.len(), 256);

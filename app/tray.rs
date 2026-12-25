@@ -15,6 +15,7 @@ use std::io::Write;
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
+use talaria_core::config::{self, Config};
 use talaria_core::css::{self, Css};
 
 const WM_CLOSE: u32 = 0x10;
@@ -410,6 +411,19 @@ fn open_css() {
 
 // ---- the app ----
 
+/// Logs and returns what is wrong with the hotkeys in the INI.
+fn invalid_hotkeys(cfg: &Config) -> Vec<String> {
+    let mut all = Vec::new();
+    for (key, bad, used) in [("hotkey", &cfg.bad_hotkey, &cfg.hotkey), ("grid_hotkey", &cfg.bad_grid_hotkey, &cfg.grid_hotkey)] {
+        if let Some(bad) = bad {
+            let text = format!("invalid {key} '{}', using {}", String::from_utf8_lossy(bad), String::from_utf8_lossy(used));
+            error(&text);
+            all.push(text);
+        }
+    }
+    all
+}
+
 /// Fields are dropped top to bottom: hooks and overlay, hotkeys, tray icon, and the main window last.
 struct App {
     shell: Shell,
@@ -432,11 +446,7 @@ const TRAY_RETRY: Duration = Duration::from_secs(2);
 impl App {
     fn new() -> Option<App> {
         let cfg = store::load_or_create_config();
-        for (key, bad, used) in [("hotkey", &cfg.bad_hotkey, &cfg.hotkey), ("grid_hotkey", &cfg.bad_grid_hotkey, &cfg.grid_hotkey)] {
-            if let Some(bad) = bad {
-                error(&format!("invalid {key} '{}', using {}", String::from_utf8_lossy(bad), String::from_utf8_lossy(used)));
-            }
-        }
+        invalid_hotkeys(&cfg);
         // SAFETY: the name is NUL-terminated.
         TASKBAR_CREATED.store(unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) }, Ordering::Relaxed);
         let window = main_window()?;
@@ -477,9 +487,13 @@ impl App {
         self.register_hotkeys(true);
         self.poll_style();
         self.shell.prewarm();
-        let alphabet = String::from_utf8_lossy(&self.shell.config().alphabet).into_owned();
-        info(&format!("started, hotkey={} grid_hotkey={} alphabet={alphabet}", self.hotkey_text(), self.grid_hotkey_text()));
+        self.log_settings("started");
         self.splash = Splash::show(); // last: everything works by now
+    }
+
+    fn log_settings(&self, event: &str) {
+        let alphabet = String::from_utf8_lossy(&self.shell.config().alphabet).into_owned();
+        info(&format!("{event}, hotkey={} grid_hotkey={} alphabet={alphabet}", self.hotkey_text(), self.grid_hotkey_text()));
     }
 
     fn run(&mut self) {
@@ -554,7 +568,8 @@ impl App {
     }
 
     /// Takes the hotkeys that are not registered yet, each on its own; one balloon names those that another program owns.
-    fn register_hotkeys(&mut self, announce: bool) {
+    /// True = Talaria has both.
+    fn register_hotkeys(&mut self, announce: bool) -> bool {
         let (h, cfg) = (self.window.hwnd(), self.shell.config());
         let mut taken = Vec::new();
         for (slot, id, mods, vk, text, key) in [
@@ -571,20 +586,26 @@ impl App {
         }
         if !taken.is_empty() {
             let text =
-                format!("Already in use: {}. Talaria keeps running; choose another key in the config and restart.", taken.join(" and "));
+                format!("Already in use: {}. Talaria keeps running; choose another key in the config and reload it.", taken.join(" and "));
             error(&text);
             self.tray.balloon(Balloon::Warning, "Talaria: hotkey taken", &text);
         } else if announce {
             self.tray.balloon(Balloon::Info, "Talaria", &self.active_tip());
         }
+        taken.is_empty()
     }
 
-    fn poll_style(&mut self) {
+    /// False = the file has an error, which a balloon names.
+    fn poll_style(&mut self) -> bool {
         match self.style.poll() {
             Some(Ok(css)) => self.shell.set_css(css),
-            Some(Err(e)) => self.tray.balloon(Balloon::Warning, "Talaria: hints.css", &format!("{e} \u{2014} keeping the previous look")),
+            Some(Err(e)) => {
+                self.tray.balloon(Balloon::Warning, "Talaria: hints.css", &format!("{e} \u{2014} keeping the previous look"));
+                return false;
+            }
             None => {}
         }
+        true
     }
 
     // ---- menu ----
@@ -611,8 +632,42 @@ impl App {
             menu_ui::CURSOR => self.set_restore_cursor(!restore_cursor),
             menu_ui::CONFIG => open_in_notepad(&store::ini_path()),
             menu_ui::CSS => open_css(),
+            menu_ui::RELOAD => self.reload(),
             menu_ui::EXIT => self.quit = true,
             _ => {}
+        }
+    }
+
+    /// Reads talaria.ini and hints.css again. An unreadable INI changes nothing: the defaults would drop the `exclude` list.
+    fn reload(&mut self) {
+        self.shell.pause(); // no hook may be installed while a file is read
+        let cfg = match store::reload_config() {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                let text = format!("cannot read talaria.ini: {e}");
+                error(&text);
+                self.tray.balloon(Balloon::Warning, "Talaria: settings not reloaded", &text);
+                return;
+            }
+        };
+        let invalid = invalid_hotkeys(&cfg);
+        self.shell.set_config(cfg);
+        self.log_settings("settings reloaded");
+        // both are released before either is taken, so they can swap keys
+        self.hotkey = None;
+        self.grid_hotkey = None;
+        self.style = StyleFile::new();
+        let mut fine = self.poll_style();
+        if !invalid.is_empty() {
+            self.tray.balloon(Balloon::Warning, "Talaria: invalid setting", &invalid.join("; "));
+            fine = false;
+        }
+        if !self.paused {
+            self.tray.set_tip(self.active_tip());
+            fine &= self.register_hotkeys(false);
+        }
+        if fine {
+            self.tray.balloon(Balloon::Info, "Talaria: settings reloaded", &self.tray.tip);
         }
     }
 
@@ -715,6 +770,7 @@ fn smoke_rounds(target: HWND) -> Result<(String, Counts, Counts), String> {
     shell.set_css(style.poll().ok_or("hints.css was not read")??);
     shell.prewarm();
     smoke_exclude(window.hwnd(), target)?;
+    smoke_config(&mut shell)?;
     let settled = || {
         std::thread::sleep(Duration::from_millis(300)); // finished worker threads release their last handles
         counts()
@@ -902,6 +958,29 @@ fn smoke_exclude(main: HWND, target: HWND) -> Result<(), String> {
     if !other.is_idle() {
         return Err("an excluded program in front did not end the persistent chain".into());
     }
+    Ok(())
+}
+
+/// New settings close the hints; the next ones have labels of the new alphabet, with glyphs of their own.
+fn smoke_config(shell: &mut Shell) -> Result<(), String> {
+    let mut seen = Vec::new();
+    for extra in ["", "\nalphabet=0123456789\n", ""] {
+        let ini = [std::fs::read(store::ini_path()).map_err(|e| e.to_string())?, extra.into()].concat();
+        shell.set_config(config::parse(&ini));
+        if !shell.is_idle() {
+            return Err("new settings did not close the hints".into());
+        }
+        shell.on_hotkey();
+        turn(shell, None, "hints", |s, _| s.is_visible())?;
+        seen.push((shell.label_letters(0), picture(shell)));
+    }
+    let digits = seen[1].0.iter().all(u8::is_ascii_digit);
+    if !digits || seen[0].1 == seen[1].1 || seen[0] != seen[2] {
+        return Err(format!("wrong labels after a change of the alphabet: {seen:?}"));
+    }
+    let mut cfg = store::load_config();
+    cfg.persistent = true; // as before
+    shell.set_config(cfg);
     Ok(())
 }
 

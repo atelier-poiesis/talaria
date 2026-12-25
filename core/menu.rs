@@ -27,6 +27,7 @@ pub enum Icon {
     Check,
     Config,
     Style,
+    Reload,
     Exit,
 }
 

@@ -99,6 +99,7 @@ Right-click the tray icon, or press the context-menu key on it.
 | Persistent hints | after each action the hints come back, see [Hints](#hints) |
 | Keep cursor position | after a click the mouse cursor goes back to where it was |
 | Open config, Open hints CSS | opens the file for editing |
+| Reload config | reads both files again and applies every setting, see [Settings](#settings) |
 | Exit | |
 
 **Keep cursor position** applies to hints and grid. The cursor returns 350 ms after the click, because some programs take an immediate move
@@ -109,8 +110,9 @@ The menu works by keyboard like a native one: Up and Down, Home and End, Enter o
 
 ## Settings
 
-`%APPDATA%\Talaria\talaria.ini` is created on the first start. After editing it, exit Talaria and start it again. The tray items take
-effect at once and are saved in the same file.
+`%APPDATA%\Talaria\talaria.ini` is created on the first start. After editing it, use **Reload config** in the tray menu (or restart
+Talaria). A balloon confirms it or says what is wrong; open hints or an open grid are closed, and a paused Talaria stays paused. The other
+tray items take effect at once and are saved in the same file.
 
 ```ini
 ; modifiers Alt/Ctrl/Shift/Win joined with '+', then one key (a letter, digit, F1-F24, `, Space, ...)
@@ -125,7 +127,7 @@ max_hints=600
 persistent=0
 ; 1 = the cursor goes back after a click
 restore_cursor=1
-; programs that Talaria leaves alone, separated by commas, e.g. game.exe, other.exe
+; programs that Talaria leaves alone: one line, names separated by commas, e.g. exclude=game.exe, obs64, ApplicationFrameHost
 exclude=
 ; 1 = the log also names programs, window classes and the controls you clicked
 debug=0
@@ -136,6 +138,19 @@ still works. Errors, and a few lines per activation and click, are written to `t
 
 ### Excluded programs
 
+List all programs on one `exclude=` line, separated by commas:
+
+```ini
+exclude=game.exe, obs64, ApplicationFrameHost
+```
+
+- Take the names from the second column of `talaria --list`, which shows the open windows.
+- Spaces around a name, upper or lower case (letters a-z) and `.exe` do not matter.
+- Only the last `exclude` line counts, so do not write one line per program.
+- Store apps can run in a window that belongs to `ApplicationFrameHost`; listing that name covers all of these apps.
+
+Then use **Reload config** in the tray menu.
+
 While a program listed in `exclude` is in front, both hotkeys do nothing: Talaria installs no hook, shows nothing and sends no input. In
 addition:
 
@@ -145,9 +160,7 @@ addition:
   says `nothing (excluded program)`.
 - The cursor is not put back after a click if that would move it onto an excluded program, or while one is in front.
 
-Names are compared without regard to case (for the letters a-z only), with or without `.exe`. The last `exclude` line counts. Use the
-names that `talaria --list` prints for the open windows: Store apps can run in a window that belongs to `ApplicationFrameHost`, and
-listing that name covers all of these apps. If `exclude` is set, a program that hides its name from Talaria counts as excluded.
+If `exclude` is set, a program that hides its name from Talaria counts as excluded.
 
 What `exclude` does not do:
 
@@ -161,8 +174,8 @@ What `exclude` does not do:
 ## Label style: hints.css
 
 `%APPDATA%\Talaria\hints.css` is also created on the first start. Save it and the new look is used at once, even by hints that are
-already open. If the file has an error, a balloon names the line and the last good look stays. Delete the file and restart Talaria to get
-the default back:
+already open. If the file has an error, a balloon names the line and the last good look stays. Delete the file and use **Reload config**
+to get the default back:
 
 ```css
 .h {

@@ -115,11 +115,10 @@ pub fn load_config() -> Config {
     config::parse(&read_text(&ini_path()).unwrap_or_default())
 }
 
-/// Tray start: creates the INI with the defaults on the first run.
-pub fn load_or_create_config() -> Config {
+/// Reads the INI, creating it with the defaults if there is none. Err = it is there but cannot be read.
+pub fn reload_config() -> io::Result<Config> {
     let path = ini_path();
     let ini = match read_text(&path) {
-        Ok(b) => b,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let b = config::default_ini();
             if let Err(e) = fs::create_dir_all(dir()).and_then(|()| fs::write(&path, &b)) {
@@ -127,14 +126,19 @@ pub fn load_or_create_config() -> Config {
             }
             b
         }
-        Err(e) => {
-            error(&format!("reading talaria.ini: {e}, using the defaults"));
-            Vec::new()
-        }
+        r => r?,
     };
     let cfg = config::parse(&ini);
     DEBUG.store(cfg.debug, Ordering::Relaxed);
-    cfg
+    Ok(cfg)
+}
+
+/// Tray start: the same, with the defaults for an unreadable file.
+pub fn load_or_create_config() -> Config {
+    reload_config().unwrap_or_else(|e| {
+        error(&format!("reading talaria.ini: {e}, using the defaults"));
+        config::parse(b"")
+    })
 }
 
 /// Rewrites only the line of this on/off setting in the INI (creating the file if it is missing).

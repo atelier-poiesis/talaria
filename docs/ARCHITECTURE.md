@@ -69,8 +69,9 @@ It has to print `CHECK OK` before a commit.
 - **Tests stay off-screen**, because they run on the developer's desktop. Never show a window, move the mouse, send input, take the focus,
   start or close programs, register the hotkey, or touch `%APPDATA%\Talaria` and the registry. Read-only queries of windows that are already
   open are fine.
-- `TALARIA_HOME=<folder> talaria --smoke <window>` runs the real session code (hints, persistent chain, grid, excluded programs, reload of
-  `hints.css`) against an open window, without hotkeys, hooks, input or anything visible. It fails if handles, GDI or USER objects grow.
+- `TALARIA_HOME=<folder> talaria --smoke <window>` runs the real session code (hints, persistent chain, grid, excluded programs, new
+  settings, reload of `hints.css`) against an open window, without hotkeys, hooks, input or anything visible. It fails if handles, GDI or
+  USER objects grow.
 - `--render`, `--render --grid` and `--render-menu` write pictures of what would be on the screen.
 - `--click` moves the mouse and clicks; it is for tests by hand only.
 

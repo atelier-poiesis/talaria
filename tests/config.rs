@@ -56,6 +56,7 @@ fn defaults_round_trip() {
     let text = String::from_utf8(ini.clone()).unwrap();
     assert_eq!(text.matches("\r\n").count(), text.matches('\n').count());
     assert!(text.ends_with("debug=0\r\n"));
+    assert_eq!(text.lines().filter(|l| l.starts_with("exclude")).count(), 1, "the example is a comment");
     assert!(parse(&with_key(&ini, b"persistent", b"1")).persistent);
 }
 

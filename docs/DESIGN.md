@@ -76,7 +76,9 @@ Why Talaria behaves the way it does. [ARCHITECTURE.md](ARCHITECTURE.md) describe
   right-click on the tray icon while it is open only closes it.
 - It opens at the cursor, to the right and down, is flipped where it does not fit and is kept inside the work area. It does not scroll.
 - It has no UI Automation tree, so a screen reader cannot read it.
+- `talaria.ini` is reloaded by a menu item, not when it is saved: a half-edited file could otherwise move a hotkey or drop a program from
+  `exclude`. For the same reason an unreadable file changes nothing.
 
 ## Not supported
-Changing the settings without a restart (except `hints.css` and the tray items), focusing a text field instead of clicking it, filtering
-hints by the name of the control, hints for several windows at once, and a way to switch off the grid hotkey (it can only be changed).
+Focusing a text field instead of clicking it, filtering hints by the name of the control, hints for several windows at once, and a way to
+switch off the grid hotkey (it can only be changed).

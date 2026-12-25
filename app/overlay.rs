@@ -81,8 +81,8 @@ struct GlyphKey {
     transform: Transform,
 }
 
-/// Coverage masks of the label alphabet per font. Kept across activations; replaced as a whole when the CSS changes.
-/// (The alphabet cannot change while the app runs; another DPI has another pixel size and so its own entry. The grid's letters are
+/// Coverage masks of the label alphabet per font. Kept across activations; replaced as a whole when the CSS or the alphabet changes,
+/// because the key does not contain the alphabet. (Another DPI has another pixel size and so its own entry. The grid's letters are
 /// another alphabet and need a cache of their own.)
 #[derive(Default)]
 pub struct GlyphCache(Vec<(GlyphKey, Glyphs)>);

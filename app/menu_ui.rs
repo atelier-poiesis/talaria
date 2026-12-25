@@ -22,6 +22,7 @@ pub const CONFIG: i32 = 4;
 pub const CSS: i32 = 5;
 pub const EXIT: i32 = 6;
 pub const CURSOR: i32 = 7;
+pub const RELOAD: i32 = 8;
 
 const WM_NULL: u32 = 0;
 const WM_ACTIVATE: u32 = 0x6;
@@ -96,6 +97,7 @@ pub fn items(paused: bool, startup: bool, persistent: bool, restore_cursor: bool
         item(CURSOR, check(restore_cursor), "Keep cursor position", ""),
         item(CONFIG, Icon::Config, "Open config", ""),
         item(CSS, Icon::Style, "Open hints CSS", ""),
+        item(RELOAD, Icon::Reload, "Reload config", ""),
         separator(),
         item(EXIT, Icon::Exit, "Exit", ""),
     ]
@@ -407,7 +409,17 @@ mod tests {
         assert_eq!(key(&mut p, UP), None);
         assert_eq!(key(&mut p, 0x20), Some(Some(EXIT)), "Up from Pause wraps to Exit");
         assert_eq!(key(&mut p, 0x1B), Some(None));
-        assert_eq!(popup().on(WM_CHAR, 'k' as usize, 0), Some(Some(CURSOR)));
+        for (c, id) in [('k', CURSOR), ('r', RELOAD), ('e', EXIT)] {
+            assert_eq!(popup().on(WM_CHAR, c as usize, 0), Some(Some(id)));
+        }
+        let mut p = popup();
+        assert_eq!((key(&mut p, 0x23), key(&mut p, UP), key(&mut p, 0x0D)), (None, None, Some(Some(RELOAD))), "above Exit");
+        // while paused "Resume" and "Reload config" share a letter
+        let mut p = Popup::new(&items(true, true, false, true, "Alt+`"), 100, 100, false).unwrap();
+        for id in [PAUSE, RELOAD, PAUSE] {
+            assert_eq!(p.on(WM_CHAR, 'r' as usize, 0), None);
+            assert_eq!(p.sel.map(|i| p.picture.items[i].id), Some(id));
+        }
         let mut p = popup();
         // "Pause" and "Persistent hints" share a letter: taken in turn
         for id in [PAUSE, PERSISTENT, PAUSE] {
