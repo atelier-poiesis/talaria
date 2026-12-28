@@ -12,9 +12,9 @@ A missing piece for full Windows control using only the keyboard. It has two mod
 Talaria is a small tray program. It sleeps until you press a hotkey. It is written in Rust without third-party crates, and the part that
 makes the decisions and draws the labels is [formally verified](#architecture).
 
-![The grid on an empty 1920x1080 monitor](docs/images/grid.png)
+![Demo: typing labels opens two folders, then the grid zooms in and selects a file; the tray menu in dark and light](docs/images/demo.gif)
 
-*The grid on an empty test background, half light and half dark.*
+*A real run, with larger labels than the default. The captions are not part of Talaria.*
 
 ## Keys at a glance
 
@@ -95,6 +95,10 @@ u i o        7 8 9
 j k l        4 5 6
 m , .        1 2 3
 ```
+
+![The grid on an empty 1920x1080 monitor](docs/images/grid.png)
+
+*The grid on an empty test background, half light and half dark.*
 
 | Key while the grid is shown | Effect |
 |---|---|
