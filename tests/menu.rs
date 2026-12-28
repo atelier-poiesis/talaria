@@ -1,7 +1,8 @@
 //! Public behaviour of core/menu.rs and core/menu_paint.rs.
 use talaria_core::geom::{Rect, Size};
 use talaria_core::menu::*;
-use talaria_core::menu_paint::{self, Fonts};
+use talaria_core::config::Theme;
+use talaria_core::menu_paint::{self, Fonts, DARK, LIGHT};
 use talaria_core::view::Glyphs;
 
 fn item(kind: Kind, enabled: bool, label: &str) -> Item {
@@ -146,16 +147,20 @@ fn disabled_rows_are_faded_and_nothing_overflows() {
     // every character is a solid 4x6 block
     let glyphs = Glyphs { cell_h: 6, adv: vec![4; 95], masks: vec![vec![255; 8 * 6]; 95] };
     let fonts = Fonts { text: &glyphs, small: &glyphs, bold: &glyphs };
-    let draw = |enabled| {
-        let m = [item(Kind::Item, enabled, "AB")];
-        let l = layout(&m, menu_paint::content_width(&m, &fonts, 96), 96);
-        let mut px = vec![0; (l.size.w * l.size.h) as usize];
-        menu_paint::paint(&mut px, &l, &m, Some(0), true, &fonts);
-        px
-    };
-    let (on, off) = (draw(true), draw(false));
-    assert!(on.contains(&menu_paint::TEXT) && !off.contains(&menu_paint::TEXT));
-    assert!(on.contains(&menu_paint::ACCENT) && !off.contains(&menu_paint::ACCENT), "a disabled row is never highlighted");
+    for (theme, colours) in [(Theme::Dark, DARK), (Theme::Light, LIGHT)] {
+        assert_eq!(menu_paint::palette(theme).panel, colours.panel);
+        let draw = |enabled| {
+            let m = [item(Kind::Item, enabled, "AB")];
+            let l = layout(&m, menu_paint::content_width(&m, &fonts, 96), 96);
+            let mut px = vec![0; (l.size.w * l.size.h) as usize];
+            menu_paint::paint(&mut px, &l, &m, Some(0), true, &fonts, &colours);
+            px
+        };
+        let (on, off) = (draw(true), draw(false));
+        assert!(on.contains(&colours.text) && !off.contains(&colours.text));
+        assert!(on.contains(&colours.accent) && !off.contains(&colours.accent), "a disabled row is never highlighted");
+        assert!(on.contains(&colours.panel) && off.contains(&colours.panel));
+    }
 
     // hostile input: short canvas, absurd glyphs, text and DPI
     let wild = Glyphs { cell_h: i32::MAX, adv: vec![i32::MAX; 3], masks: vec![vec![9; 5]] };
@@ -164,9 +169,9 @@ fn disabled_rows_are_faded_and_nothing_overflows() {
     for dpi in [0, 96, u32::MAX] {
         let mut l = layout(&m, menu_paint::content_width(&m, &fonts, dpi), dpi);
         let mut px = vec![0; 1000];
-        menu_paint::paint(&mut px, &l, &m, Some(usize::MAX), true, &fonts);
+        menu_paint::paint(&mut px, &l, &m, Some(usize::MAX), true, &fonts, &LIGHT);
         l.size = Size { w: i32::MIN, h: i32::MAX };
         l.panel = Rect { l: i32::MIN, t: i32::MIN, r: i32::MAX, b: i32::MAX };
-        menu_paint::paint(&mut px, &l, &m, None, false, &fonts);
+        menu_paint::paint(&mut px, &l, &m, None, false, &fonts, &DARK);
     }
 }

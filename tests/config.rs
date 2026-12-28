@@ -50,6 +50,7 @@ fn defaults_round_trip() {
         assert_eq!(c.alphabet, DEFAULT_ALPHABET);
         assert_eq!(c.max_hints, 600);
         assert!(!c.persistent && c.restore_cursor && !c.debug && c.exclude.is_empty());
+        assert_eq!(c.theme, ThemeSetting::Auto);
         assert!(c.bad_hotkey.is_none());
     }
     let ini = default_ini();
@@ -143,6 +144,33 @@ fn restore_cursor() {
     assert!(!parse(b"restore_cursor=0").restore_cursor);
     let c = parse(&with_key(b"persistent=1\r\n", b"restore_cursor", b"0"));
     assert!(c.persistent && !c.restore_cursor);
+}
+
+#[test]
+fn theme() {
+    use ThemeSetting::{Auto, Dark, Light};
+    let cases = [("theme=auto", Auto), ("theme=dark", Dark), ("Theme = LIGHT \r\n", Light), ("theme=Dark", Dark), ("theme=AuTo", Auto)];
+    for (ini, want) in cases {
+        assert_eq!(parse(ini.as_bytes()).theme, want, "{ini}");
+    }
+    // an invalid value is skipped, like that of a switch
+    for ini in ["", "theme=", "theme=blue", "theme=1", ";theme=light", "hotkey=Alt+Q"] {
+        assert_eq!(parse(ini.as_bytes()).theme, Auto, "{ini}");
+    }
+    assert_eq!(parse(b"theme=light\ntheme=blue").theme, Light);
+    assert!(String::from_utf8(default_ini()).unwrap().contains("\r\ntheme=auto\r\n"));
+    let ini = with_key(b"theme=light\r\n", b"persistent", b"1");
+    assert_eq!(ini, b"theme=light\r\npersistent=1\r\n");
+    assert_eq!(parse(&ini).theme, Light);
+}
+
+#[test]
+fn theme_resolution() {
+    use ThemeSetting::{Auto, Dark, Light};
+    // the registry value: missing (or unreadable), dark, light, anything else
+    for (setting, want) in [(Auto, [Theme::Dark, Theme::Dark, Theme::Light, Theme::Dark]), (Dark, [Theme::Dark; 4]), (Light, [Theme::Light; 4])] {
+        assert_eq!([None, Some(0), Some(1), Some(2)].map(|v| resolve_theme(setting, v)), want, "{setting:?}");
+    }
 }
 
 #[test]

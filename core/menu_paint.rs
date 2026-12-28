@@ -1,6 +1,7 @@
-//! The look of the popup menu: dark panel with a soft shadow, hover and keyboard highlight,
+//! The look of the popup menu: dark or light panel with a soft shadow, hover and keyboard highlight,
 //! line icons, text from glyph masks supplied by the app.
 #![allow(clippy::manual_range_contains, clippy::needless_range_loop, clippy::too_many_arguments)]
+use crate::config::Theme;
 use crate::geom::Rect;
 use crate::menu::{scaled, selectable, Icon, Item, Kind, Layout, BLUR, DROP};
 #[cfg(verus_only)]
@@ -10,25 +11,64 @@ use crate::view::{Glyphs, PAD};
 #[cfg(verus_only)]
 use vstd::prelude::*;
 
-/// Panel, text, secondary text, accent.
+/// The colours of the menu (ARGB).
 #[cfg_attr(verus_only, verus_verify)]
-pub const PANEL: u32 = 0xFF1C_2021;
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub panel: u32,
+    pub text: u32,
+    /// The accel texts.
+    pub secondary: u32,
+    /// The keyboard outline.
+    pub accent: u32,
+    /// The check mark.
+    pub check: u32,
+    /// Separators and the panel's border.
+    pub line: u32,
+    pub hover: u32,
+    /// The highlight under the top border.
+    pub glint: u32,
+    /// Alpha of the shadow.
+    pub shadow: u8,
+}
+
+/// Lines and hover are the text colour at 14% and 10%; the glint is white at 6%; the shadow is at 50%.
 #[cfg_attr(verus_only, verus_verify)]
-pub const TEXT: u32 = 0xFFE8_E0D0;
+pub const DARK: Palette = Palette {
+    panel: 0xFF1C_2021,
+    text: 0xFFE8_E0D0,
+    secondary: 0xFFBF_AF95,
+    accent: 0xFFF9_3F2D,
+    check: 0xFFF9_3F2D,
+    line: 0x24E8_E0D0,
+    hover: 0x1AE8_E0D0,
+    glint: 0x0FFF_FFFF,
+    shadow: 128,
+};
+
+/// A darker red for the check mark, which is thin; a weaker shadow.
 #[cfg_attr(verus_only, verus_verify)]
-pub const SECONDARY: u32 = 0xFFBF_AF95;
+pub const LIGHT: Palette = Palette {
+    panel: 0xFFF4_F5F2,
+    text: 0xFF1C_2021,
+    secondary: 0xFF5F_676A,
+    accent: 0xFFF9_3F2D,
+    check: 0xFFD9_2B1A,
+    line: 0x241C_2021,
+    hover: 0x141C_2021,
+    glint: 0x99FF_FFFF,
+    shadow: 72,
+};
+
 #[cfg_attr(verus_only, verus_verify)]
-pub const ACCENT: u32 = 0xFFF9_3F2D;
-/// The text colour at 14% (lines) and 10% (hover); white at 6% (top highlight).
-#[cfg_attr(verus_only, verus_verify)]
-pub const LINE: u32 = 0x24E8_E0D0;
-#[cfg_attr(verus_only, verus_verify)]
-pub const HOVER: u32 = 0x1AE8_E0D0;
-#[cfg_attr(verus_only, verus_verify)]
-const GLINT: u32 = 0x0FFF_FFFF;
-/// Alpha of the shadow (50%) and of disabled rows (38%).
-#[cfg_attr(verus_only, verus_verify)]
-const SHADOW: i64 = 128;
+pub fn palette(theme: Theme) -> Palette {
+    match theme {
+        Theme::Dark => DARK,
+        Theme::Light => LIGHT,
+    }
+}
+
+/// Alpha of disabled rows (38%).
 #[cfg_attr(verus_only, verus_verify)]
 const DIMMED: u32 = 97;
 
@@ -300,17 +340,18 @@ fn ramp(p: i64, lo: i64, blur: i64) -> i64 {
 
 /// Black with the alpha of a Gaussian-like blurred rectangle: the product of the two edge profiles.
 #[cfg_attr(verus_only, verus_spec(ensures final(px)@.len() == old(px)@.len(), pm_all(old(px)@) ==> pm_all(final(px)@)))]
-fn shadow(px: &mut [u32], w: usize, of: Rect, blur: i32) {
+fn shadow(px: &mut [u32], w: usize, of: Rect, blur: i32, alpha: u8) {
     if w == 0 || w > 0x10_0000 {
         return;
     }
     let b = blur.clamp(1, 10_000) as i64;
+    let alpha = alpha as i64;
     let (l, t) = ((of.l as i64).clamp(-0x10_0000, 0x10_0000), (of.t as i64).clamp(-0x10_0000, 0x10_0000));
     let (r, bottom) = ((of.r as i64).clamp(-0x10_0000, 0x10_0000), (of.b as i64).clamp(-0x10_0000, 0x10_0000));
     let n = px.len();
     let mut i = 0;
     #[cfg_attr(verus_only, verus_spec(invariant
-        i <= n, n == px@.len(), n == old(px)@.len(), 0 < w <= 0x10_0000, 0 < b <= 10_000,
+        i <= n, n == px@.len(), n == old(px)@.len(), 0 < w <= 0x10_0000, 0 < b <= 10_000, 0 <= alpha <= 255,
         -0x10_0000 <= l <= 0x10_0000, -0x10_0000 <= t <= 0x10_0000, -0x10_0000 <= r <= 0x10_0000, -0x10_0000 <= bottom <= 0x10_0000,
         pm_all(old(px)@) ==> pm_all(px@),
         decreases n - i))]
@@ -320,8 +361,10 @@ fn shadow(px: &mut [u32], w: usize, of: Rect, blur: i32) {
         let down = (ramp(y, t, b) - ramp(y, bottom, b)).clamp(0, 1024);
         proof! {
             assert(0 <= across * down <= 1_048_576) by (nonlinear_arith) requires 0 <= across <= 1024, 0 <= down <= 1024;
+            let area = across * down;
+            assert(0 <= alpha * area <= 255 * 1_048_576) by (nonlinear_arith) requires 0 <= alpha <= 255, 0 <= area <= 1_048_576;
         }
-        let a = (SHADOW * (across * down) / 1_048_576) as u32;
+        let a = (alpha * (across * down) / 1_048_576) as u32;
         if a > 0 {
             proof! {
                 let p = a << 24;
@@ -354,19 +397,19 @@ fn shade(color: u32, enabled: bool) -> u32 {
 #[cfg_attr(verus_only, verus_spec(requires -0x100_0000 <= at.l <= 0x100_0000, -0x100_0000 <= at.t <= 0x100_0000,
         -0x100_0000 <= at.r <= 0x100_0000, -0x100_0000 <= at.b <= 0x100_0000,
     ensures final(px)@.len() == old(px)@.len(), pm_all(old(px)@) ==> pm_all(final(px)@)))]
-fn row(px: &mut [u32], w: usize, h: usize, at: Rect, it: &Item, selected: bool, keyboard: bool, f: &Fonts, dpi: u32) {
+fn row(px: &mut [u32], w: usize, h: usize, at: Rect, it: &Item, selected: bool, keyboard: bool, f: &Fonts, dpi: u32, c: &Palette) {
     let left = at.l + scaled(LEFT, dpi);
     let right = at.r - scaled(RIGHT, dpi);
     if matches!(it.kind, Kind::Separator) {
         let line = scaled(1, dpi).max(1);
         let y = at.t + (at.b - at.t - line) / 2;
-        draw_box(px, w, h, Rect { l: at.l, t: y, r: at.r, b: y + line }, &plain(LINE, 0));
+        draw_box(px, w, h, Rect { l: at.l, t: y, r: at.r, b: y + line }, &plain(c.line, 0));
         return;
     }
     if selected {
-        draw_box(px, w, h, at, &plain(HOVER, 0));
+        draw_box(px, w, h, at, &plain(c.hover, 0));
         if keyboard {
-            let ring = BoxPaint { border_width: scaled(2, dpi) * 256, border_color: ACCENT, ..plain(0, 0) };
+            let ring = BoxPaint { border_width: scaled(2, dpi) * 256, border_color: c.accent, ..plain(0, 0) };
             draw_box(px, w, h, at, &ring);
         }
     }
@@ -375,9 +418,9 @@ fn row(px: &mut [u32], w: usize, h: usize, at: Rect, it: &Item, selected: bool, 
     if !header {
         let size = scaled(ICON, dpi).min(64);
         let color = match it.icon {
-            Icon::Check => ACCENT,
+            Icon::Check => c.check,
             // icons at 85%
-            _ => TEXT & 0x00FF_FFFF | 0xD900_0000,
+            _ => c.text & 0x00FF_FFFF | 0xD900_0000,
         };
         if !matches!(it.icon, Icon::None) {
             let mask = icon_mask(it.icon, size as usize);
@@ -387,14 +430,14 @@ fn row(px: &mut [u32], w: usize, h: usize, at: Rect, it: &Item, selected: bool, 
         x += scaled(ICON, dpi) + scaled(GAP, dpi);
     }
     let g = if header { f.bold } else { f.text };
-    draw_text(px, w, h, x, at.t, at.b, g, it.label.as_slice(), shade(TEXT, it.enabled));
+    draw_text(px, w, h, x, at.t, at.b, g, it.label.as_slice(), shade(c.text, it.enabled));
     let accel = width(f.small, it.accel.as_slice());
-    draw_text(px, w, h, right - accel, at.t, at.b, f.small, it.accel.as_slice(), shade(SECONDARY, it.enabled));
+    draw_text(px, w, h, right - accel, at.t, at.b, f.small, it.accel.as_slice(), shade(c.secondary, it.enabled));
 }
 
 /// Paints the whole menu into a bitmap of `l.size`. `sel` is highlighted; with `keyboard` it also gets the accent outline.
 #[cfg_attr(verus_only, verus_spec(ensures final(px)@.len() == old(px)@.len(), pm_all(final(px)@)))]
-pub fn paint(px: &mut [u32], l: &Layout, items: &[Item], sel: Option<usize>, keyboard: bool, f: &Fonts) {
+pub fn paint(px: &mut [u32], l: &Layout, items: &[Item], sel: Option<usize>, keyboard: bool, f: &Fonts, c: &Palette) {
     clear(px, 0);
     let dpi = l.dpi;
     let w = l.size.w.clamp(0, 0x10_0000) as usize;
@@ -406,13 +449,13 @@ pub fn paint(px: &mut [u32], l: &Layout, items: &[Item], sel: Option<usize>, key
         b: l.panel.b.clamp(-0x10_0000, 0x10_0000),
     };
     let down = scaled(DROP, dpi);
-    shadow(px, w, Rect { l: p.l, t: p.t + down, r: p.r, b: p.b + down }, scaled(BLUR, dpi));
+    shadow(px, w, Rect { l: p.l, t: p.t + down, r: p.r, b: p.b + down }, scaled(BLUR, dpi), c.shadow);
     let radius = scaled(12, dpi);
     let border = scaled(1, dpi).max(1);
-    let body = BoxPaint { border_width: border * 256, border_color: LINE, ..plain(PANEL, radius * 256) };
+    let body = BoxPaint { border_width: border * 256, border_color: c.line, ..plain(c.panel, radius * 256) };
     draw_box(px, w, h, p, &body);
     // the one px highlight under the top border, between the corners
-    draw_box(px, w, h, Rect { l: p.l + radius, t: p.t + border, r: p.r - radius, b: p.t + 2 * border }, &plain(GLINT, 0));
+    draw_box(px, w, h, Rect { l: p.l + radius, t: p.t + border, r: p.r - radius, b: p.t + 2 * border }, &plain(c.glint, 0));
     let mut i = 0;
     #[cfg_attr(verus_only, verus_spec(invariant
         i <= items@.len(), px@.len() == old(px)@.len(), pm_all(px@),
@@ -426,7 +469,7 @@ pub fn paint(px: &mut [u32], l: &Layout, items: &[Item], sel: Option<usize>, key
             b: r.b.clamp(-0x10_0000, 0x10_0000),
         };
         let selected = sel == Some(i) && selectable(items, i);
-        row(px, w, h, at, &items[i], selected, keyboard, f, dpi);
+        row(px, w, h, at, &items[i], selected, keyboard, f, dpi, c);
         i += 1;
     }
 }

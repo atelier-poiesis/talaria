@@ -1,5 +1,6 @@
 'use strict';
-// Generates assets/icon.svg, assets/icon.png (512x512) and assets/icon.ico (16-256, PNG-compressed entries) for Talaria.
+// Generates assets/icon.svg, assets/icon.png (512x512) and assets/icon.ico (16-256, PNG-compressed entries) for Talaria, and
+// assets/icon-light.svg and .ico (dark figure on a light tile, for light taskbars).
 // Offscreen render, no window shown. Run with any Electron install:
 //   npx electron scripts/make-icon.js
 // The generated files are committed, so normal builds never need electron.
@@ -37,7 +38,11 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width
   </g>
 </svg>`;
 
-async function render(size) {
+// The same drawing with the colours of tile and figure swapped (one pass, so the swap is simultaneous) and a darker side of the sole.
+const SWAP = { '#1C2021': WHITE, [WHITE]: '#1C2021', '#C9CCC4': '#4A5153' };
+const lightSvg = svg.replace(/#(1C2021|F4F5F2|C9CCC4)/g, (colour) => SWAP[colour]);
+
+async function render(svg, size) {
   const win = new BrowserWindow({ show: false, width: size, height: size, useContentSize: true, frame: false, transparent: true,
     webPreferences: { offscreen: true, sandbox: true, zoomFactor: 1 } });
   const html = `<html><body style="margin:0;background:transparent;overflow:hidden"><img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" style="width:${size}px;height:${size}px;display:block"></body></html>`;
@@ -67,16 +72,20 @@ function buildIco(entries) { // entries: [{size, png}]
 }
 
 app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {}); // one window after the other
 app.whenReady().then(async () => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'icon.svg'), svg);
-  const png512 = await render(512);
+  fs.writeFileSync(path.join(OUT, 'icon-light.svg'), lightSvg);
   const { nativeImage } = require('electron');
-  const big = nativeImage.createFromBuffer(png512);
-  fs.writeFileSync(path.join(OUT, 'icon.png'), png512);
-  const entries = [];
-  for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256]) entries.push({ size, png: big.resize({ width: size, height: size, quality: 'best' }).toPNG() });
-  fs.writeFileSync(path.join(OUT, 'icon.ico'), buildIco(entries));
+  for (const [name, source] of [['icon', svg], ['icon-light', lightSvg]]) {
+    const png512 = await render(source, 512);
+    if (name === 'icon') fs.writeFileSync(path.join(OUT, 'icon.png'), png512);
+    const big = nativeImage.createFromBuffer(png512);
+    const entries = [];
+    for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256]) entries.push({ size, png: big.resize({ width: size, height: size, quality: 'best' }).toPNG() });
+    fs.writeFileSync(path.join(OUT, name + '.ico'), buildIco(entries));
+  }
   console.log('wrote', fs.readdirSync(OUT).join(', '));
   app.quit();
 }).catch((e) => { console.error(e); app.exit(1); });

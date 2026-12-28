@@ -19,7 +19,7 @@ Talaria: keyboard hints for every window. Without arguments it runs in the tray 
   --click <target> [--name <text>] [--type <control type>] [--kind left|right|double]   LIVE: clicks the first match\r
   --render <target> --out <png> [--css <file>] [--mod shift|ctrl] [--typed <prefix>]\r
   --render --grid --out <png> [--css <file>] [--mod shift|ctrl] [--typed <cells>] [--dpi N]   the grid on an empty monitor\r
-  --render-menu <folder> [--dpi <n>]             pictures of the tray menu\r
+  --render-menu <folder> [--dpi <n>] [--theme dark|light]   pictures of the tray menu\r
   --benchdraw [count] [--css <file>] [--png <file> [--typed <prefix>] [--mod shift|ctrl]]\r
 <target> = window handle in hex | process name | title:<part of the title>";
 

@@ -15,10 +15,12 @@ use std::io::Write;
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
-use talaria_core::config::{self, Config};
+use talaria_core::config::{self, Config, Theme};
 use talaria_core::css::{self, Css};
 
 const WM_CLOSE: u32 = 0x10;
+/// Broadcast to all top-level windows, the hidden main window among them.
+const WM_SETTINGCHANGE: u32 = 0x1A;
 const WM_HOTKEY: u32 = 0x312;
 const WM_TRAY: u32 = 0x8010;
 const INFINITE: u32 = u32::MAX;
@@ -119,7 +121,23 @@ thread_local! {
     static INBOX: RefCell<VecDeque<(u32, usize, isize)>> = const { RefCell::new(VecDeque::new()) };
 }
 
+/// Is the text of a WM_SETTINGCHANGE "ImmersiveColorSet", which Windows sends when the theme changes?
+///
+/// # Safety
+/// `l` is 0 or points to a NUL-terminated UTF-16 string.
+unsafe fn is_color_change(l: isize) -> bool {
+    let text = core::ptr::with_exposed_provenance::<u16>(l as usize);
+    // SAFETY: reading stops at the first difference, so never beyond the terminating NUL.
+    !text.is_null() && "ImmersiveColorSet\0".encode_utf16().enumerate().all(|(i, c)| unsafe { *text.add(i) } == c)
+}
+
 unsafe extern "system" fn main_proc(h: HWND, msg: u32, w: usize, l: isize) -> isize {
+    // the text is only valid during this call, so it is checked here
+    // SAFETY: the system passes a string or null with WM_SETTINGCHANGE, also across processes.
+    if msg == WM_SETTINGCHANGE && unsafe { is_color_change(l) } {
+        INBOX.with(|q| drop(q.try_borrow_mut().map(|mut q| q.push_back((msg, 0, 0)))));
+        return 0;
+    }
     let taskbar = TASKBAR_CREATED.load(Ordering::Relaxed);
     let ours = matches!(msg, WM_HOTKEY | WM_CLOSE | WM_TRAY | WM_WORKER | WM_KEY | WM_FOREGROUND | WM_USER_INPUT);
     if ours || (msg == taskbar && taskbar != 0) {
@@ -430,6 +448,8 @@ struct App {
     hotkey: Option<Hotkey>,
     grid_hotkey: Option<Hotkey>,
     tray: TrayIcon,
+    /// What the tray icon shows.
+    theme: Theme,
     style: StyleFile,
     /// Retry of the tray icon while Explorer is still starting: (when, attempts left).
     tray_retry: Option<(Instant, u32)>,
@@ -455,11 +475,13 @@ impl App {
         // Explorer's broadcast must get through even when Talaria runs elevated.
         // SAFETY: the optional last argument may be null.
         unsafe { ChangeWindowMessageFilterEx(hwnd, TASKBAR_CREATED.load(Ordering::Relaxed), MSGFLT_ALLOW, null_mut()) };
+        let theme = store::theme(cfg.theme);
         Some(App {
+            theme,
             shell: Shell::new(hwnd, cfg, store::default_css(), None)?,
             hotkey: None,
             grid_hotkey: None,
-            tray: TrayIcon { hwnd, icon: Icon::small(), tip: String::new() },
+            tray: TrayIcon { hwnd, icon: Icon::small(theme), tip: String::new() },
             style: StyleFile::new(),
             tray_retry: None,
             splash: None,
@@ -488,7 +510,7 @@ impl App {
         self.poll_style();
         self.shell.prewarm();
         self.log_settings("started");
-        self.splash = Splash::show(); // last: everything works by now
+        self.splash = Splash::show(self.theme); // last: everything works by now
     }
 
     fn log_settings(&self, event: &str) {
@@ -521,6 +543,7 @@ impl App {
             WM_TRAY if l & 0xFFFF == WM_CONTEXTMENU => self.menu(w as u16 as i16, (w >> 16) as u16 as i16),
             WM_TRAY | WM_HOTKEY => {}
             WM_WORKER | WM_KEY | WM_FOREGROUND | WM_USER_INPUT => self.shell.on_message(msg, w, l),
+            WM_SETTINGCHANGE => self.apply_theme(),
             _ => self.add_tray_icon(10), // TaskbarCreated
         }
     }
@@ -608,18 +631,30 @@ impl App {
         true
     }
 
+    /// Resolves the theme anew and changes the tray icon if the result is another one.
+    fn apply_theme(&mut self) {
+        let theme = store::theme(self.shell.config().theme);
+        if theme != self.theme {
+            self.theme = theme;
+            let old = std::mem::replace(&mut self.tray.icon, Icon::small(theme));
+            self.tray.notify(TrayIcon::MODIFY, None);
+            drop(old); // only after the shell has the new one
+        }
+    }
+
     // ---- menu ----
 
     fn menu(&mut self, x: i16, y: i16) {
         // The menu runs a modal loop that does not serve sessions: a keyboard hook left installed would lock the keyboard.
         self.shell.pause();
         self.splash = None; // it could not fade meanwhile
+        self.apply_theme();
         let (persistent, restore_cursor) = (self.shell.config().persistent, self.shell.config().restore_cursor);
         let items = menu_ui::items(self.paused, store::startup_enabled(), persistent, restore_cursor, &self.hotkey_text());
         let h = self.window.hwnd();
         // Without the foreground the menu would not close when the user clicks elsewhere; the extra message is part of the same recipe.
         SetForegroundWindow(h);
-        let chosen = menu_ui::track(x.into(), y.into(), &items).unwrap_or_else(|| menu_ui::track_native(h, x.into(), y.into(), &items));
+        let chosen = menu_ui::track(x.into(), y.into(), &items, self.theme).unwrap_or_else(|| menu_ui::track_native(h, x.into(), y.into(), &items));
         post(h, 0, 0, 0);
         match chosen.unwrap_or(0) {
             menu_ui::PAUSE => self.set_paused(!self.paused),
@@ -652,6 +687,7 @@ impl App {
         };
         let invalid = invalid_hotkeys(&cfg);
         self.shell.set_config(cfg);
+        self.apply_theme();
         self.log_settings("settings reloaded");
         // both are released before either is taken, so they can swap keys
         self.hotkey = None;

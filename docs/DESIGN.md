@@ -70,8 +70,12 @@ Why Talaria behaves the way it does. [ARCHITECTURE.md](ARCHITECTURE.md) describe
 - The log is on by default, so it must be safe to share. Whatever identifies a program or its content needs `debug=1`.
 
 ## Tray menu
-- Talaria draws the menu itself, with the renderer of the labels, and falls back to a native menu if the window cannot be made. Its colours
-  are fixed; `hints.css` does not style it.
+- Talaria draws the menu itself, with the renderer of the labels, and falls back to a native menu if the window cannot be made. It has a dark
+  and a light set of colours; `hints.css` does not style it.
+- **The theme follows the taskbar setting** (`SystemUsesLightTheme`), not the one for apps: the tray icon sits on the taskbar and the menu
+  opens next to it. A light taskbar gets the second icon, a dark figure on a light tile. The exe's file icon stays the dark one. A change of
+  the Windows theme arrives as a broadcast message, so nothing has to be polled.
+- The light check mark is a darker red, because the thin stroke is fainter on a light panel. The light shadow is weaker.
 - It closes like a native menu. The click that dismisses it is swallowed (mouse capture), so it never reaches the window below. A
   right-click on the tray icon while it is open only closes it.
 - It opens at the cursor, to the right and down, is flipped where it does not fit and is kept inside the work area. It does not scroll.

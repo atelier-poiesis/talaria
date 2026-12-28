@@ -1,4 +1,4 @@
-//! %APPDATA%/Talaria: ini, hints.css, log; the Run registry value.
+//! %APPDATA%/Talaria: ini, hints.css, log; the registry: the Run value and the Windows theme.
 #![allow(clippy::upper_case_acronyms)] // Win32 type names
 use crate::ffi::*;
 use core::ffi::c_void;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
-use talaria_core::config::{self, Config};
+use talaria_core::config::{self, Config, Theme, ThemeSetting};
 use talaria_core::css::{self, Css, Msg};
 
 #[repr(C)]
@@ -272,7 +272,7 @@ fn append_unlocked(level: &str, msg: &str) -> io::Result<()> {
     fs::OpenOptions::new().append(true).create(true).open(&path)?.write_all(line.as_bytes())
 }
 
-// ---- start with Windows ----
+// ---- registry: Windows theme, start with Windows ----
 
 const HKCU: HANDLE = 0x8000_0001_u32 as i32 as HANDLE;
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -292,6 +292,28 @@ impl Key {
                 == 0
         }
     }
+}
+
+/// SystemUsesLightTheme, the theme of the taskbar; None if it is missing or unreadable. Only read, never written.
+fn system_uses_light() -> Option<u32> {
+    const KEY_QUERY_VALUE: u32 = 1;
+    const REG_DWORD: u32 = 4;
+    let sub = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+    let mut h: HANDLE = 0;
+    // SAFETY: the subkey is NUL-terminated and h receives the opened key.
+    if unsafe { RegOpenKeyExW(HKCU, sub.as_ptr(), 0, KEY_QUERY_VALUE, &mut h) } != 0 {
+        return None;
+    }
+    let (key, name) = (Key(h), wide("SystemUsesLightTheme"));
+    let (mut kind, mut value, mut len) = (0, 0u32, size_of::<u32>() as u32);
+    // SAFETY: name is NUL-terminated; value has room for the len bytes that the call may write.
+    let rc = unsafe { RegQueryValueExW(key.0, name.as_ptr(), core::ptr::null(), &mut kind, (&raw mut value).cast(), &mut len) };
+    (rc == 0 && kind == REG_DWORD && len == 4).then_some(value)
+}
+
+/// The theme to show now for the INI's setting.
+pub fn theme(setting: ThemeSetting) -> Theme {
+    config::resolve_theme(setting, system_uses_light())
 }
 
 pub fn startup_enabled() -> bool {

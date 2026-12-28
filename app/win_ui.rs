@@ -4,6 +4,7 @@ use crate::ffi::*;
 use core::ffi::c_void;
 use core::marker::PhantomData;
 use core::ptr::{null, null_mut, NonNull};
+use talaria_core::config::Theme;
 
 pub type WndProc = unsafe extern "system" fn(HWND, u32, usize, isize) -> isize;
 pub type HookProc = unsafe extern "system" fn(i32, usize, isize) -> isize;
@@ -192,7 +193,7 @@ impl Drop for ForegroundHook {
     }
 }
 
-/// The app icon (icon group 1 of the exe).
+/// The app icon: icon group 1 of the exe (dark tile, also the exe's file icon) or group 2 (light tile).
 pub struct Icon {
     pub h: HANDLE,
     owned: bool,
@@ -200,23 +201,27 @@ pub struct Icon {
 
 impl Icon {
     /// The app icon as a square of `side` pixels.
-    pub fn logo(side: i32) -> Option<Icon> {
-        Icon::load(side, side)
+    pub fn logo(side: i32, theme: Theme) -> Option<Icon> {
+        Icon::load(side, side, theme)
     }
 
-    fn load(w: i32, h: i32) -> Option<Icon> {
+    fn load(w: i32, h: i32, theme: Theme) -> Option<Icon> {
+        let group = match theme {
+            Theme::Dark => 1,
+            Theme::Light => 2,
+        };
         const IMAGE_ICON: u32 = 1;
         // SAFETY: a resource id passed as a MAKEINTRESOURCE pointer, which is never dereferenced.
-        let h = unsafe { LoadImageW(instance(), core::ptr::without_provenance(1), IMAGE_ICON, w, h, 0) };
+        let h = unsafe { LoadImageW(instance(), core::ptr::without_provenance(group), IMAGE_ICON, w, h, 0) };
         (h != 0).then_some(Icon { h, owned: true })
     }
 
     /// At the small-icon size, or the shared system default.
-    pub fn small() -> Icon {
+    pub fn small(theme: Theme) -> Icon {
         const SM_CXSMICON: i32 = 49;
         const SM_CYSMICON: i32 = 50;
         const IDI_APPLICATION: usize = 32512;
-        Icon::load(metric(SM_CXSMICON), metric(SM_CYSMICON)).unwrap_or_else(|| {
+        Icon::load(metric(SM_CXSMICON), metric(SM_CYSMICON), theme).unwrap_or_else(|| {
             // SAFETY: a predefined icon id, which is never dereferenced.
             Icon { h: unsafe { LoadIconW(0, core::ptr::without_provenance(IDI_APPLICATION)) }, owned: false }
         })
@@ -316,5 +321,27 @@ impl Drop for Canvas {
         SelectObject(self.dc, self.old);
         DeleteObject(self.bmp);
         DeleteDC(self.dc);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both icon groups are in the resources, and they differ: dark tile and light tile.
+    #[test]
+    fn icons_of_both_themes() {
+        for side in [16, 32] {
+            let picture = |theme| {
+                let mut c = Canvas::new(side, side).unwrap();
+                assert!(c.draw_icon(&Icon::logo(side, theme).unwrap()));
+                c.px().to_vec()
+            };
+            let (dark, light) = (picture(Theme::Dark), picture(Theme::Light));
+            // a point of the tile below the figure
+            let at = (side * (side * 7 / 8) + side / 2) as usize;
+            let red = |px: &[u32]| px[at] >> 16 & 255;
+            assert!(red(&dark) < 0x60 && red(&light) > 0xC0, "{side}: {:#x} {:#x}", dark[at], light[at]);
+        }
     }
 }

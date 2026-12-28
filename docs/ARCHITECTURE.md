@@ -25,7 +25,7 @@ accept any input and guard inside. Private helpers may have `requires`.
 | chain | cancel always ends in Off; at most one retry; detector never releases before the minimum, always by DELAY_MS |
 | hints | output length <= max; every output rect is non-empty and inside `visible`; `src` values come from the input; reading order holds |
 | place | one box per element; box size preserved (up to 4096 px); box inside the canvas whenever it fits; a box moved to a "free" spot hits no earlier box |
-| css, config | numbers stay within their documented range; `with_key` keeps unrelated lines byte-identical; `excludes` is true exactly when an item of the list is the name; `may_act` is true exactly when the list rules out none of the programs |
+| css, config | numbers stay within their documented range; `with_key` keeps unrelated lines byte-identical; `excludes` is true exactly when an item of the list is the name; `may_act` is true exactly when the list rules out none of the programs; `resolve_theme` is light exactly when set to light, or to auto while the taskbar is light |
 | panes | at most MAX_TARGETS rects; every rect non-empty and inside the picture |
 | menu | only selectable rows are selected, chosen or hit; rows lie in the panel in order; the panel is placed inside the work area when it fits |
 | menu_paint | canvas length unchanged; the result is premultiplied |

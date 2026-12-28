@@ -38,16 +38,20 @@ function versionInfo() {
   ]);
 }
 
-const ico = read('assets/icon.ico'), frames = ico.readUInt16LE(4), group = [ico.subarray(0, 6)], icons = [];
-for (let i = 0; i < frames; i++) {
-  const e = ico.subarray(6 + 16 * i, 22 + 16 * i);
-  group.push(e.subarray(0, 12), u16(i + 1));
-  icons.push([i + 1, ico.subarray(e.readUInt32LE(12), e.readUInt32LE(12) + e.readUInt32LE(8))]);
-}
+// Icon group 1 is the dark icon, group 2 the light one; Windows takes the exe's file icon from the lowest id.
+const icons = [], groups = ['assets/icon.ico', 'assets/icon-light.ico'].map((file, g) => {
+  const ico = read(file), frames = ico.readUInt16LE(4), group = [ico.subarray(0, 6)];
+  for (let i = 0; i < frames; i++) {
+    const e = ico.subarray(6 + 16 * i, 22 + 16 * i), id = icons.length + 1;
+    group.push(e.subarray(0, 12), u16(id));
+    icons.push([id, ico.subarray(e.readUInt32LE(12), e.readUInt32LE(12) + e.readUInt32LE(8))]);
+  }
+  return [g + 1, Buffer.concat(group)];
+});
 const manifest = Buffer.from(read('talaria.manifest').toString().replace(/(<assemblyIdentity version=")[\d.]+/, `$1${dotted}.0`));
 
 // type id -> [name id, data]; both levels ascending, as the loader's binary search expects
-const types = [[3, icons], [14, [[1, Buffer.concat(group)]]], [16, [[1, versionInfo()]]], [24, [[1, manifest]]]];
+const types = [[3, icons], [14, groups], [16, [[1, versionInfo()]]], [24, [[1, manifest]]]];
 
 // ---- .rsrc$01: directory tree (type / name / language) and data entries; .rsrc$02: the data ----
 const DIR = 16, ENTRY = 8, DATA = 16, SUB = 0x80000000;

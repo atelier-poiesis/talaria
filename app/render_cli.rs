@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
+use talaria_core::config::Theme;
 use talaria_core::css::{self, Css};
 use talaria_core::geom::Rect;
 use talaria_core::grid::Grid;
@@ -211,15 +212,20 @@ fn render_grid(args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// --render-menu <folder> [--dpi N]: the tray menu over grey, as PNGs: plain, with a hovered row, with a row selected by keyboard.
+/// --render-menu <folder> [--dpi N] [--theme dark|light]: the tray menu over grey, as PNGs: plain, with a hovered row, with a row selected by keyboard.
 /// The check marks are sample values; the hotkey is that of the config.
 fn render_menu(args: &[String]) -> Result<(), Failure> {
     let dir = args.get(1).filter(|a| !a.starts_with("--")).ok_or((2, "--render-menu needs a folder".to_string()))?;
     let dpi: u32 = option(args, "--dpi").and_then(|v| v.parse().ok()).unwrap_or(96);
+    let theme = match option(args, "--theme").map(str::to_ascii_lowercase).as_deref() {
+        None | Some("dark") => Theme::Dark,
+        Some("light") => Theme::Light,
+        Some(other) => return Err((2, format!("--theme is dark or light, not '{other}'"))),
+    };
     let hotkey = String::from_utf8_lossy(&store::load_config().hotkey).into_owned();
     let entries = menu_ui::items(false, true, false, true, &hotkey);
     let failed = || (3, format!("error: no bitmap or glyphs (error {})", last_error()));
-    let mut menu = menu_ui::Picture::new(&entries, dpi).ok_or_else(failed)?;
+    let mut menu = menu_ui::Picture::new(&entries, dpi, theme).ok_or_else(failed)?;
     std::fs::create_dir_all(dir).map_err(|e| (3, format!("error: {dir}: {e}")))?;
     let row = |menu: &menu_ui::Picture, id| menu.items.iter().position(|e| e.id == id);
     let shots =

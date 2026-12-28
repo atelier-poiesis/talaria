@@ -10,9 +10,10 @@ use core::ffi::c_void;
 use core::ptr::null;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use talaria_core::config::Theme;
 use talaria_core::geom::{Rect, Size};
 use talaria_core::menu::{self, Act, Icon, Item, Kind, Layout};
-use talaria_core::menu_paint::{self, Fonts};
+use talaria_core::menu_paint::{self, Fonts, Palette};
 use talaria_core::view::Glyphs;
 
 pub const PAUSE: i32 = 1;
@@ -119,22 +120,24 @@ pub struct Picture {
     pub layout: Layout,
     fonts: [Glyphs; 3],
     pub canvas: Canvas,
+    colours: Palette,
 }
 
 impl Picture {
-    pub fn new(entries: &[Item], dpi: u32) -> Option<Picture> {
+    pub fn new(entries: &[Item], dpi: u32, theme: Theme) -> Option<Picture> {
         let font = |px, bold| overlay::text_glyphs(b"Segoe UI", menu::scaled(px, dpi), bold);
         let fonts = [font(menu_paint::FONT, false)?, font(menu_paint::SMALL_FONT, false)?, font(menu_paint::FONT, true)?];
         let items = with_header(entries);
         let [text, small, bold] = &fonts;
         let layout = menu::layout(&items, menu_paint::content_width(&items, &Fonts { text, small, bold }, dpi), dpi);
         let canvas = Canvas::new(layout.size.w, layout.size.h)?;
-        Some(Picture { items, layout, fonts, canvas })
+        Some(Picture { items, layout, fonts, canvas, colours: menu_paint::palette(theme) })
     }
 
     pub fn paint(&mut self, sel: Option<usize>, keyboard: bool) {
         let [text, small, bold] = &self.fonts;
-        menu_paint::paint(self.canvas.px(), &self.layout, &self.items, sel, keyboard, &Fonts { text, small, bold });
+        let fonts = Fonts { text, small, bold };
+        menu_paint::paint(self.canvas.px(), &self.layout, &self.items, sel, keyboard, &fonts, &self.colours);
     }
 }
 
@@ -191,12 +194,12 @@ struct Popup {
 type Outcome = Option<i32>;
 
 impl Popup {
-    fn new(entries: &[Item], x: i32, y: i32, show: bool) -> Option<Popup> {
+    fn new(entries: &[Item], x: i32, y: i32, show: bool, theme: Theme) -> Option<Popup> {
         const TOPMOST: u32 = 8;
         const TOOLWINDOW: u32 = 0x80;
         const LAYERED: u32 = 0x8_0000;
         let (work, dpi) = win::work_area(POINT { x, y })?;
-        let picture = Picture::new(entries, dpi)?;
+        let picture = Picture::new(entries, dpi, theme)?;
         let l = &picture.layout;
         let panel = Size { w: l.panel.r - l.panel.l, h: l.panel.b - l.panel.t };
         let (px, py) = menu::place_menu(x, y, panel, work);
@@ -334,8 +337,8 @@ impl Drop for Popup {
 }
 
 /// Opens the menu at a screen point and waits for the choice. None = the window could not be made (use a native menu).
-pub fn track(x: i32, y: i32, entries: &[Item]) -> Option<Option<i32>> {
-    let Some(mut popup) = Popup::new(entries, x, y, true) else {
+pub fn track(x: i32, y: i32, entries: &[Item], theme: Theme) -> Option<Option<i32>> {
+    let Some(mut popup) = Popup::new(entries, x, y, true, theme) else {
         store::error(&format!("menu: no window or bitmap (error {}), using the native one", last_error()));
         return None;
     };
@@ -390,7 +393,7 @@ mod tests {
     const UP: usize = 0x26;
 
     fn popup() -> Popup {
-        Popup::new(&items(false, true, false, true, "Alt+`"), 100, 100, false).unwrap()
+        Popup::new(&items(false, true, false, true, "Alt+`"), 100, 100, false, Theme::Dark).unwrap()
     }
 
     fn middle(p: &Popup, id: i32) -> isize {
@@ -415,7 +418,7 @@ mod tests {
         let mut p = popup();
         assert_eq!((key(&mut p, 0x23), key(&mut p, UP), key(&mut p, 0x0D)), (None, None, Some(Some(RELOAD))), "above Exit");
         // while paused "Resume" and "Reload config" share a letter
-        let mut p = Popup::new(&items(true, true, false, true, "Alt+`"), 100, 100, false).unwrap();
+        let mut p = Popup::new(&items(true, true, false, true, "Alt+`"), 100, 100, false, Theme::Dark).unwrap();
         for id in [PAUSE, RELOAD, PAUSE] {
             assert_eq!(p.on(WM_CHAR, 'r' as usize, 0), None);
             assert_eq!(p.sel.map(|i| p.picture.items[i].id), Some(id));
@@ -451,8 +454,9 @@ mod tests {
     /// Every pixel premultiplied, the panel opaque, the corner of the bitmap clear, and the highlights visible.
     #[test]
     fn picture_looks_right() {
-        for dpi in [96, 144, 192] {
-            let mut p = Picture::new(&items(false, true, false, true, "Alt+`"), dpi).unwrap();
+        for (dpi, theme) in [96, 144, 192].into_iter().flat_map(|dpi| [(dpi, Theme::Dark), (dpi, Theme::Light)]) {
+            let colours = menu_paint::palette(theme);
+            let mut p = Picture::new(&items(false, true, false, true, "Alt+`"), dpi, theme).unwrap();
             let (w, panel) = (p.layout.size.w, p.layout.panel);
             assert_eq!(panel.r - panel.l, menu::scaled(menu::MIN_WIDTH - 2, dpi) + 2 * menu::scaled(1, dpi));
             let mut shot = |sel, keyboard| {
@@ -462,9 +466,24 @@ mod tests {
             let (plain, hover, kbd) = (shot(None, false), shot(Some(2), false), shot(Some(2), true));
             assert!(plain.iter().all(|&c| [c >> 16 & 255, c >> 8 & 255, c & 255].iter().all(|&v| v <= c >> 24)));
             assert_eq!(plain[0], 0);
-            assert_eq!(plain[((panel.t + menu::scaled(5, dpi)) * w + panel.l + 40) as usize], menu_paint::PANEL);
-            let accent = |px: &[u32]| px.iter().filter(|&&c| c == menu_paint::ACCENT).count();
+            assert_eq!(plain[((panel.t + menu::scaled(5, dpi)) * w + panel.l + 40) as usize], colours.panel);
+            let accent = |px: &[u32]| px.iter().filter(|&&c| c == colours.accent).count();
             assert!(plain != hover && hover != kbd && accent(&kbd) > accent(&hover) + 500);
+        }
+    }
+
+    /// The exact colours of the light menu; the dark ones are what they always were.
+    #[test]
+    fn light_colours() {
+        for (theme, panel, accent) in [(Theme::Light, 0xFFF4_F5F2, 0xFFF9_3F2D), (Theme::Dark, 0xFF1C_2021, 0xFFF9_3F2D)] {
+            let mut p = Picture::new(&items(false, true, false, true, "Alt+`"), 96, theme).unwrap();
+            let (w, r) = (p.layout.size.w, p.layout.rows[2]);
+            p.paint(Some(2), true);
+            let px = p.canvas.px();
+            // right of the panel's border, above the rows
+            assert_eq!(px[((p.layout.panel.t + 4) * w + p.layout.panel.l + 40) as usize], panel);
+            // the 2 px outline at the left edge of the selected row
+            assert_eq!(px[((r.t + r.b) / 2 * w + r.l) as usize], accent);
         }
     }
 }

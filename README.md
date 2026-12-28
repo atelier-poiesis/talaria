@@ -105,7 +105,9 @@ The grid closes after 10 s without a key. It stays open when another window come
 
 Right-click the tray icon, or press the context-menu key on it.
 
-![The tray menu](docs/images/menu.png)
+![The tray menu, dark](docs/images/menu.png) ![The tray menu, light](docs/images/menu-light.png)
+
+The menu, the tray icon and the start logo are dark or light like the Windows taskbar; `theme` in the [settings](#settings) fixes one.
 
 | Item | Effect |
 |---|---|
@@ -142,6 +144,8 @@ max_hints=600
 persistent=0
 ; 1 = the cursor goes back after a click
 restore_cursor=1
+; tray icon, start logo and tray menu: auto (like the Windows taskbar), dark or light
+theme=auto
 ; programs that Talaria leaves alone: one line, names separated by commas, e.g. exclude=game.exe, obs64, ApplicationFrameHost
 exclude=
 ; 1 = the log also names programs, window classes and the controls you clicked
@@ -330,7 +334,7 @@ cargo build --release        # target/release/talaria.exe
 A running Talaria locks its exe: exit it first, or build with `--target-dir <folder>`.
 
 The icon, manifest and version information are linked from `assets/talaria.res.o`. After changing one of them, run
-`node scripts/make-res.js`. The icon itself is drawn by `scripts/make-icon.js` (run it with any Electron).
+`node scripts/make-res.js`. Both icons, dark and light, are drawn by `scripts/make-icon.js` (run it with any Electron).
 
 ### Command line
 
@@ -344,7 +348,8 @@ talaria --render <target> --out f.png [--css f.css] [--mod shift|ctrl] [--typed 
                                                      picture of a window with its labels
 talaria --render --grid --out f.png [--css f.css] [--mod shift|ctrl] [--typed uk,] [--dpi N]
                                                      picture of the grid on an empty 1920x1080 monitor
-talaria --render-menu <folder> [--dpi N]             pictures of the tray menu (plain, hovered, keyboard)
+talaria --render-menu <folder> [--dpi N] [--theme dark|light]
+                                                     pictures of the tray menu (plain, hovered, keyboard)
 talaria --benchdraw [count] [--css f.css] [--png f.png]   layout and paint time
 talaria --click <target> [--name text] [--type type] [--kind left|right|double]
                                                      CLICKS the first match

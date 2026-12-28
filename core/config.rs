@@ -8,6 +8,26 @@ pub const MOD_CONTROL: u32 = 2;
 pub const MOD_SHIFT: u32 = 4;
 pub const MOD_WIN: u32 = 8;
 
+/// The INI's `theme`.
+#[cfg_attr(verus_only, verus_verify)]
+#[cfg_attr(verus_only, derive(Structural))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeSetting {
+    /// Follow the Windows taskbar.
+    Auto,
+    Dark,
+    Light,
+}
+
+/// The look of the tray icon, the start logo and the tray menu.
+#[cfg_attr(verus_only, verus_verify)]
+#[cfg_attr(verus_only, derive(Structural))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Dark,
+    Light,
+}
+
 #[cfg_attr(verus_only, verus_verify)]
 pub struct Config {
     /// Display text, e.g. Alt+`
@@ -26,6 +46,7 @@ pub struct Config {
     pub persistent: bool,
     /// Put the mouse cursor back where it was after a click.
     pub restore_cursor: bool,
+    pub theme: ThemeSetting,
     /// The INI's comma-separated list of programs that Talaria leaves alone; `may_act` reads it.
     pub exclude: Vec<u8>,
     /// The log may contain names of programs, window classes and controls.
@@ -442,6 +463,35 @@ fn modifiers(s: &[u8]) -> Option<u32> {
     }
 }
 
+#[cfg_attr(verus_only, verus_verify)]
+fn theme(v: &[u8]) -> Option<ThemeSetting> {
+    if eq_lower(v, b"auto") {
+        Some(ThemeSetting::Auto)
+    } else if eq_lower(v, b"dark") {
+        Some(ThemeSetting::Dark)
+    } else if eq_lower(v, b"light") {
+        Some(ThemeSetting::Light)
+    } else {
+        None
+    }
+}
+
+/// The theme to show. `system_uses_light` is the registry's SystemUsesLightTheme: 1 = the taskbar is light; anything else,
+/// or no value, counts as dark.
+#[cfg_attr(verus_only, verus_spec(r => ensures
+    (r == Theme::Light) == (setting == ThemeSetting::Light || (setting == ThemeSetting::Auto && system_uses_light == Some(1u32))),
+))]
+pub fn resolve_theme(setting: ThemeSetting, system_uses_light: Option<u32>) -> Theme {
+    match setting {
+        ThemeSetting::Dark => Theme::Dark,
+        ThemeSetting::Light => Theme::Light,
+        ThemeSetting::Auto => match system_uses_light {
+            Some(1) => Theme::Light,
+            _ => Theme::Dark,
+        },
+    }
+}
+
 /// The INI being read; the hotkeys are resolved at the end.
 #[cfg_attr(verus_only, verus_verify)]
 struct Raw<'a> {
@@ -451,6 +501,7 @@ struct Raw<'a> {
     max_hints: usize,
     persistent: bool,
     restore_cursor: bool,
+    theme: ThemeSetting,
     exclude: &'a [u8],
     debug: bool,
 }
@@ -483,6 +534,10 @@ fn apply<'a>(c: &mut Raw<'a>, k: &[u8], v: &'a [u8]) {
     } else if eq_lower(k, b"restore_cursor") {
         if let Some(b) = boolean(v) {
             c.restore_cursor = b;
+        }
+    } else if eq_lower(k, b"theme") {
+        if let Some(t) = theme(v) {
+            c.theme = t;
         }
     } else if eq_lower(k, b"exclude") {
         c.exclude = v;
@@ -531,6 +586,7 @@ pub fn parse(ini: &[u8]) -> Config {
         max_hints: 600,
         persistent: false,
         restore_cursor: true,
+        theme: ThemeSetting::Auto,
         exclude: empty,
         debug: false,
     };
@@ -569,6 +625,7 @@ pub fn parse(ini: &[u8]) -> Config {
         max_hints: raw.max_hints,
         persistent: raw.persistent,
         restore_cursor: raw.restore_cursor,
+        theme: raw.theme,
         exclude: copy(raw.exclude),
         debug: raw.debug,
     }
@@ -669,6 +726,8 @@ max_hints=600\r\n\
 persistent=0\r\n\
 ; restore_cursor: 1 = after a click the mouse cursor goes back to where it was; also a tray menu toggle\r\n\
 restore_cursor=1\r\n\
+; theme: auto (follows the Windows taskbar), dark or light; for the tray icon, the start logo and the tray menu\r\n\
+theme=auto\r\n\
 ; exclude: programs that Talaria leaves alone (neither hints nor grid nor clicks), all on one line, separated by commas\r\n\
 ;   e.g. exclude=game.exe, obs64, ApplicationFrameHost   (names from the 2nd column of talaria --list)\r\n\
 ;   spaces, upper/lower case and .exe do not matter; only the last exclude line counts\r\n\
