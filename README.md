@@ -16,6 +16,19 @@ makes the decisions and draws the labels is [formally verified](#architecture).
 
 *The grid on an empty test background, half light and half dark.*
 
+## Keys at a glance
+
+| | Hints (Alt+`) | Grid (Alt+Shift+`) |
+|---|---|---|
+| Choose | type the label | u i o / j k l / m , . or the **numeric keypad** 7 8 9 / 4 5 6 / 1 2 3 |
+| Left click | last letter of the label | Enter or Space; on the keypad Enter or + |
+| **Right click** | **Shift** + last letter | **Shift** + Enter or Space |
+| Double click | **Ctrl** + last letter | **Ctrl** + Enter or Space |
+| **Undo a step** | **Backspace** removes the last letter | **Backspace**, or 0 on the keypad, zooms back out |
+| Close without a click | Esc | Esc |
+
+The keypad works with NumLock on or off. There is no middle click. Details: [Hints](#hints), [Grid](#grid).
+
 ## Why
 
 From the first personal computers on, everything could be done from the keyboard: menus had underlined letters, dialogs had Tab order,
