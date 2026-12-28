@@ -35,8 +35,8 @@ separates the good from the best.
 
 ## Get it
 
-**[Download `talaria.exe` 2.1.0](https://github.com/atelier-poiesis/talaria/releases/download/v2.1.0/talaria.exe)** from the
-[2.1.0 release](https://github.com/atelier-poiesis/talaria/releases/tag/v2.1.0); its `SHA256SUMS.txt` lets you check the download, see
+**[Download `talaria.exe` 2.2.0](https://github.com/atelier-poiesis/talaria/releases/download/v2.2.0/talaria.exe)** from the
+[2.2.0 release](https://github.com/atelier-poiesis/talaria/releases/tag/v2.2.0); its `SHA256SUMS.txt` lets you check the download, see
 [Safety](#safety). Or [build it from source](#build): one command once the Rust toolchain is installed.
 
 Put the exe in a folder where it can stay, because **Start with Windows** remembers its location.
